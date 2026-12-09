@@ -33,6 +33,8 @@ export class ThreadsProvider extends SocialAbstract implements SocialProvider {
     'threads_content_publish',
     'threads_manage_replies',
     'threads_manage_insights',
+    // replying under another account's post needs it next to threads_manage_replies
+    'threads_keyword_search',
     // 'threads_profile_discovery',
   ];
   override maxConcurrentJob = 20; // Threads limits are per profile
@@ -409,6 +411,54 @@ export class ThreadsProvider extends SocialAbstract implements SocialProvider {
     return { threadId, permalink };
   }
 
+  // A reply under another account's post. The ID comes from outside (a page
+  // scraped by the caller), so the post is read back and must be the one the
+  // approved link names; anything else is refused before a container exists.
+  private async replyTarget(
+    accessToken: string,
+    settings?: { reply_to_id?: string; reply_to_permalink?: string }
+  ): Promise<string | undefined> {
+    const id = settings?.reply_to_id;
+    if (!id) {
+      return undefined;
+    }
+
+    const expected = this.postCode(settings?.reply_to_permalink);
+    if (!expected) {
+      throw new BadBody(
+        this.identifier,
+        '{}',
+        '{}',
+        'reply_to_id needs reply_to_permalink, the link of the post it names'
+      );
+    }
+
+    const params = new URLSearchParams({
+      fields: 'id,permalink',
+      access_token: accessToken,
+    });
+    const { permalink } = await (
+      await this.fetch(
+        `https://graph.threads.net/v1.0/${id}?${params.toString()}`
+      )
+    ).json();
+
+    if (this.postCode(permalink) !== expected) {
+      throw new BadBody(
+        this.identifier,
+        '{}',
+        '{}',
+        `reply_to_id ${id} is ${permalink}, not post ${expected}`
+      );
+    }
+
+    return id;
+  }
+
+  private postCode(link?: string): string | undefined {
+    return link?.match(/\/post\/([A-Za-z0-9_-]+)/)?.[1];
+  }
+
   private async createThreadContent(
     userId: string,
     accessToken: string,
@@ -479,6 +529,8 @@ export class ThreadsProvider extends SocialAbstract implements SocialProvider {
       active_thread_finisher: boolean;
       thread_finisher: string;
       made_with_ai?: boolean;
+      reply_to_id?: string;
+      reply_to_permalink?: string;
     }>[],
     integration: Integration
   ): Promise<PostResponse[]> {
@@ -488,6 +540,7 @@ export class ThreadsProvider extends SocialAbstract implements SocialProvider {
 
     const [firstPost] = postDetails;
     const madeWithAi = this.assetBoolean(firstPost.settings?.made_with_ai);
+    const replyToId = await this.replyTarget(accessToken, firstPost.settings);
 
     // Carousels: only create the child containers here, the carousel container
     // itself is created by finalizePost once the children are processed.
@@ -516,6 +569,7 @@ export class ThreadsProvider extends SocialAbstract implements SocialProvider {
             childIds,
             message: firstPost.message,
             ...(madeWithAi ? { madeWithAi } : {}),
+            ...(replyToId ? { replyToId } : {}),
           },
         },
       ];
@@ -529,7 +583,7 @@ export class ThreadsProvider extends SocialAbstract implements SocialProvider {
             userId,
             accessToken,
             firstPost.message,
-            undefined,
+            replyToId,
             undefined,
             madeWithAi
           )
@@ -539,7 +593,7 @@ export class ThreadsProvider extends SocialAbstract implements SocialProvider {
             firstPost.media[0],
             firstPost.message,
             false,
-            undefined,
+            replyToId,
             madeWithAi
           );
 
@@ -562,6 +616,7 @@ export class ThreadsProvider extends SocialAbstract implements SocialProvider {
       containerId?: string;
       message?: string;
       madeWithAi?: boolean;
+      replyToId?: string;
     },
     integration: Integration
   ): Promise<PendingCheckResponse> {
@@ -608,6 +663,7 @@ export class ThreadsProvider extends SocialAbstract implements SocialProvider {
       containerId?: string;
       message?: string;
       madeWithAi?: boolean;
+      replyToId?: string;
     },
     integration: Integration
   ): Promise<PendingCheckResponse> {
@@ -619,6 +675,7 @@ export class ThreadsProvider extends SocialAbstract implements SocialProvider {
         text: pendingData.message || '',
         media_type: 'CAROUSEL',
         children: (pendingData.childIds || []).join(','),
+        ...(pendingData.replyToId ? { reply_to_id: pendingData.replyToId } : {}),
         ...(pendingData.madeWithAi ? { is_made_with_ai: 'true' } : {}),
         access_token: accessToken,
       });
