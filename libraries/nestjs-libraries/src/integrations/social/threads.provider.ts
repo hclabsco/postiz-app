@@ -4,6 +4,8 @@ import {
   PendingCheckResponse,
   PostDetails,
   PostResponse,
+  SearchPostResult,
+  SearchPostsQuery,
   SocialProvider,
 } from '@gitroom/nestjs-libraries/integrations/social/social.integrations.interface';
 import { makeSecureId } from '@gitroom/nestjs-libraries/services/make.secure.id';
@@ -783,6 +785,39 @@ export class ThreadsProvider extends SocialAbstract implements SocialProvider {
       pendingData = result.pendingData;
       await timer(2200);
     }
+  }
+
+  // Not a @Tool: only the search endpoint calls it, never POST /integrations/function
+  async searchPosts(
+    accessToken: string,
+    query: SearchPostsQuery
+  ): Promise<SearchPostResult[]> {
+    const q = (query.q || '').trim();
+    if (!q) {
+      throw new BadBody(this.identifier, '{}', '{}', 'The search query is empty');
+    }
+
+    const params = new URLSearchParams({
+      q,
+      search_mode: query.mode,
+      search_type: query.type,
+      fields: 'id,text,permalink,username,timestamp',
+      limit: '25',
+      access_token: accessToken,
+    });
+    const { data } = await (
+      await this.fetch(
+        `https://graph.threads.net/v1.0/keyword_search?${params.toString()}`
+      )
+    ).json();
+
+    return (data || []).map((p: any) => ({
+      id: String(p.id),
+      text: p.text || '',
+      permalink: p.permalink,
+      username: p.username,
+      timestamp: p.timestamp,
+    }));
   }
 
   async comment(

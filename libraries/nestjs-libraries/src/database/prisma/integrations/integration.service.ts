@@ -9,6 +9,7 @@ import { IntegrationRepository } from '@gitroom/nestjs-libraries/database/prisma
 import { IntegrationManager } from '@gitroom/nestjs-libraries/integrations/integration.manager';
 import {
   AnalyticsData,
+  SearchPostsQuery,
   SocialProvider,
 } from '@gitroom/nestjs-libraries/integrations/social/social.integrations.interface';
 import { Integration, Organization } from '@prisma/client';
@@ -539,6 +540,32 @@ export class IntegrationService {
 
   async checkForDeletedOnceAndUpdate(org: string, page: string) {
     return this._integrationRepository.checkForDeletedOnceAndUpdate(org, page);
+  }
+
+  // Public posts read live from the platform for the user to pick one to reply
+  // under: nothing of the results is saved
+  async searchPosts(org: string, id: string, query: SearchPostsQuery) {
+    const getIntegration = await this._integrationRepository.getIntegrationById(
+      org,
+      id
+    );
+    if (!getIntegration) {
+      throw new HttpException('Integration not found', HttpStatus.NOT_FOUND);
+    }
+    const provider = this._integrationManager.getSocialIntegration(
+      getIntegration.providerIdentifier
+    );
+    if (!provider?.searchPosts) {
+      throw new HttpException(
+        'Provider does not support post search',
+        HttpStatus.BAD_REQUEST
+      );
+    }
+    if (!query.q?.trim()) {
+      throw new HttpException('The search query is empty', HttpStatus.BAD_REQUEST);
+    }
+
+    return provider.searchPosts(getIntegration.token, query);
   }
 
   async saveProviderPage(org: string, id: string, data: any) {
