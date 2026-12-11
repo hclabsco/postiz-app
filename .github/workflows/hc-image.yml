@@ -27,7 +27,7 @@ jobs:
           node-version: 22
           cache: pnpm
       - run: pnpm install --frozen-lockfile
-      - run: pnpm exec jest --config libraries/nestjs-libraries/jest.config.ts 'threads|linkedin'
+      - run: pnpm exec jest --config libraries/nestjs-libraries/jest.config.ts 'threads|linkedin|chat/tools'
 
   image:
     needs: test
