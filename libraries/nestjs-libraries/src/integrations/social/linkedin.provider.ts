@@ -64,8 +64,6 @@ export class LinkedinProvider extends SocialAbstract implements SocialProvider {
 
   isBetweenSteps = false;
   scopes = [
-    'openid',
-    'profile',
     'w_member_social',
     'r_basicprofile',
     'rw_organization_admin',
@@ -149,25 +147,7 @@ export class LinkedinProvider extends SocialAbstract implements SocialProvider {
       })
     ).json();
 
-    const { vanityName } = await (
-      await fetch('https://api.linkedin.com/v2/me', {
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-        },
-      })
-    ).json();
-
-    const {
-      name,
-      sub: id,
-      picture,
-    } = await (
-      await fetch('https://api.linkedin.com/v2/userinfo', {
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-        },
-      })
-    ).json();
+    const { id, name, picture, vanityName } = await this.member(accessToken);
 
     return {
       id,
@@ -229,25 +209,7 @@ export class LinkedinProvider extends SocialAbstract implements SocialProvider {
 
     this.checkScopes(this.scopes, scope);
 
-    const {
-      name,
-      sub: id,
-      picture,
-    } = await (
-      await fetch('https://api.linkedin.com/v2/userinfo', {
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-        },
-      })
-    ).json();
-
-    const { vanityName } = await (
-      await fetch('https://api.linkedin.com/v2/me', {
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-        },
-      })
-    ).json();
+    const { id, name, picture, vanityName } = await this.member(accessToken);
 
     return {
       id,
@@ -257,6 +219,32 @@ export class LinkedinProvider extends SocialAbstract implements SocialProvider {
       name,
       picture,
       username: vanityName,
+    };
+  }
+
+  // The member behind a token. /v2/userinfo needs openid/profile, which a
+  // Community Management API app cannot hold, so read /v2/me instead
+  protected async member(accessToken: string) {
+    const me = await (
+      await fetch(
+        'https://api.linkedin.com/v2/me?projection=(id,localizedFirstName,localizedLastName,vanityName,profilePicture(displayImage~:playableStreams))',
+        {
+          headers: {
+            Authorization: `Bearer ${accessToken}`,
+          },
+        }
+      )
+    ).json();
+
+    return {
+      id: me.id as string,
+      name: [me.localizedFirstName, me.localizedLastName]
+        .filter(Boolean)
+        .join(' '),
+      picture:
+        me.profilePicture?.['displayImage~']?.elements?.slice(-1)?.[0]
+          ?.identifiers?.[0]?.identifier || '',
+      vanityName: me.vanityName as string,
     };
   }
 

@@ -253,30 +253,6 @@ export class LinkedinPageProvider
     };
   }
 
-  private async member(accessToken: string) {
-    const me = await (
-      await fetch(
-        'https://api.linkedin.com/v2/me?projection=(id,localizedFirstName,localizedLastName,vanityName,profilePicture(displayImage~:playableStreams))',
-        {
-          headers: {
-            Authorization: `Bearer ${accessToken}`,
-          },
-        }
-      )
-    ).json();
-
-    return {
-      id: me.id as string,
-      name: [me.localizedFirstName, me.localizedLastName]
-        .filter(Boolean)
-        .join(' '),
-      picture:
-        me.profilePicture?.['displayImage~']?.elements?.slice(-1)?.[0]
-          ?.identifiers?.[0]?.identifier || '',
-      vanityName: me.vanityName as string,
-    };
-  }
-
   // Organization ids are numeric, the member id and its placeholder are not.
   isPageId(internalId: string) {
     return /^\d+$/.test(internalId);
