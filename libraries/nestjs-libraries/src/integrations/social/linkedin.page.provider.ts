@@ -30,9 +30,9 @@ export class LinkedinPageProvider
   // LinkedIn keeps 12 months of statistics, so the previous period loads too
   analyticsPreviousPeriod = true;
   override maxConcurrentJob = 2; // LinkedIn Page has professional posting limits
+  // A Community Management API app cannot also hold "Sign In with LinkedIn using
+  // OpenID Connect", so no openid/profile here and the member comes from /v2/me
   override scopes = [
-    'openid',
-    'profile',
     'w_member_social',
     'r_basicprofile',
     'rw_organization_admin',
@@ -64,25 +64,7 @@ export class LinkedinPageProvider
       })
     ).json();
 
-    const { vanityName } = await (
-      await fetch('https://api.linkedin.com/v2/me', {
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-        },
-      })
-    ).json();
-
-    const {
-      name,
-      sub: id,
-      picture,
-    } = await (
-      await fetch('https://api.linkedin.com/v2/userinfo', {
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-        },
-      })
-    ).json();
+    const { id, name, picture, vanityName } = await this.member(accessToken);
 
     return {
       id,
@@ -250,25 +232,7 @@ export class LinkedinPageProvider
 
     this.checkScopes(this.scopes, scope);
 
-    const {
-      name,
-      sub: id,
-      picture,
-    } = await (
-      await fetch('https://api.linkedin.com/v2/userinfo', {
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-        },
-      })
-    ).json();
-
-    const { vanityName } = await (
-      await fetch('https://api.linkedin.com/v2/me', {
-        headers: {
-          Authorization: `Bearer ${accessToken}`,
-        },
-      })
-    ).json();
+    const { id, name, picture, vanityName } = await this.member(accessToken);
 
     // without the member id every failed lookup would share one placeholder,
     // and with it the tokens of every channel connected that way
@@ -286,6 +250,30 @@ export class LinkedinPageProvider
       name,
       picture,
       username: vanityName,
+    };
+  }
+
+  private async member(accessToken: string) {
+    const me = await (
+      await fetch(
+        'https://api.linkedin.com/v2/me?projection=(id,localizedFirstName,localizedLastName,vanityName,profilePicture(displayImage~:playableStreams))',
+        {
+          headers: {
+            Authorization: `Bearer ${accessToken}`,
+          },
+        }
+      )
+    ).json();
+
+    return {
+      id: me.id as string,
+      name: [me.localizedFirstName, me.localizedLastName]
+        .filter(Boolean)
+        .join(' '),
+      picture:
+        me.profilePicture?.['displayImage~']?.elements?.slice(-1)?.[0]
+          ?.identifiers?.[0]?.identifier || '',
+      vanityName: me.vanityName as string,
     };
   }
 
