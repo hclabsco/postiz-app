@@ -130,6 +130,14 @@ If validation fails, the result contains output.errors describing what to fix; t
                       .describe(
                         'The media of the post: either an uploaded media URL string, or { path, alt?, thumbnail?, thumbnailTimestamp? } where path is the uploaded media URL, alt is its alt text, thumbnail is the path of an uploaded jpeg/png (returned by uploadFromUrlTool) used as the video thumbnail / cover, and thumbnailTimestamp is the video frame to use as the cover, in milliseconds'
                       ),
+                    delay: z
+                      .number()
+                      .int()
+                      .min(0)
+                      .optional()
+                      .describe(
+                        'Comments only: whole minutes to wait after the previous item is published before publishing this comment (e.g. 30 = the comment goes out 30 minutes after the post). Defaults to 0 (right after). Ignored on the first item, which is published at the post date'
+                      ),
                   })
                 )
                 .describe(
@@ -274,7 +282,7 @@ If validation fails, the result contains output.errors describing what to fix; t
                 value: post.postsAndComments.map((p: any) => ({
                   content: p.content,
                   id: makeId(10),
-                  delay: 0,
+                  delay: p.delay || 0,
                   image: p.attachments.map((a: any) => ({
                     id: makeId(10),
                     ...toMedia(a),
