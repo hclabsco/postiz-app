@@ -43,10 +43,16 @@ jobs:
           password: ${{ github.token }}
       - name: Build and push
         run: |
+          # Dockerfile.hc keeps node_modules in its own layer. The registry cache
+          # (tag buildcache, never deployed) lets the next tag reuse that layer
+          # byte for byte while the lockfile is unchanged, so cook-01 stores it
+          # once for the running image and its rollback.
           docker buildx build --platform linux/amd64 \
-            -f Dockerfile.dev \
+            -f Dockerfile.hc \
             -t "ghcr.io/hclabsco/postiz-app:${GITHUB_REF_NAME}" \
             --build-arg "NEXT_PUBLIC_VERSION=${GITHUB_REF_NAME}" \
+            --cache-from type=registry,ref=ghcr.io/hclabsco/postiz-app:buildcache \
+            --cache-to type=registry,ref=ghcr.io/hclabsco/postiz-app:buildcache,mode=max \
             --pull --provenance=false --sbom=false \
             --push .
       - name: Digest
