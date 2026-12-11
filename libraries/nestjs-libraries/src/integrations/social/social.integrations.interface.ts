@@ -289,6 +289,23 @@ export interface SocialProvider
     integration: Integration,
     comment: AutomationComment
   ): Promise<boolean>; // Asked before answering: the comment is still there, from that person, on that post and recent. A forged or replayed webhook is never answered
+  // Public posts matching a keyword or topic tag, shown to the user to pick one
+  // to reply under. Results are read live and never stored.
+  searchPosts?(accessToken: string, query: SearchPostsQuery): Promise<SearchPostResult[]>;
+}
+
+export interface SearchPostsQuery {
+  q: string;
+  mode: 'KEYWORD' | 'TAG';
+  type: 'TOP' | 'RECENT';
+}
+
+export interface SearchPostResult {
+  id: string;
+  text: string;
+  permalink: string;
+  username: string;
+  timestamp: string;
 }
 
 export interface AutomationWebhookRequest {

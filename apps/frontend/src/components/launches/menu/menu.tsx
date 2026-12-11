@@ -33,6 +33,10 @@ import { ModalWrapperComponent } from '@gitroom/frontend/components/new-launch/m
 import copy from 'copy-to-clipboard';
 import { Input } from '@gitroom/react/form/input';
 import { Button } from '@gitroom/react/form/button';
+import {
+  SearchPostResult,
+  SearchPostsModal,
+} from '@gitroom/frontend/components/launches/search.posts.modal';
 
 const RenameChannelModal: FC<{
   name: string;
@@ -294,6 +298,75 @@ export const Menu: FC<{
     [integrations]
   );
 
+  // the composer of this channel, set to reply under the picked post
+  const replyToPost = useCallback(
+    (integration: Integrations) => async (result: SearchPostResult) => {
+      const { date } = await (
+        await fetch(`/posts/find-slot/${integration.id}`)
+      ).json();
+
+      modal.closeAll();
+      modal.openModal({
+        id: 'add-edit-modal',
+        closeOnClickOutside: false,
+        removeLayout: true,
+        closeOnEscape: false,
+        withCloseButton: false,
+        askClose: true,
+        fullScreen: true,
+        classNames: {
+          modal: 'w-[100%] max-w-[1400px] text-textColor',
+        },
+        children: (
+          <AddEditModal
+            allIntegrations={integrations.map((p) => ({
+              ...p,
+            }))}
+            reopenModal={() => replyToPost(integration)(result)}
+            mutate={reloadCalendarView}
+            integrations={integrations}
+            set={{
+              posts: [
+                {
+                  integration: { id: integration.id },
+                  settings: {
+                    reply_to_id: result.id,
+                    reply_to_permalink: result.permalink,
+                  },
+                  value: [{ content: '', media: [] }],
+                },
+              ],
+            }}
+            date={fromUtc(date)}
+          />
+        ),
+        size: '80%',
+        title: ``,
+      });
+    },
+    [integrations]
+  );
+
+  const searchPosts = useCallback(
+    (integration: Integrations) => () => {
+      setShow(false);
+      modal.openModal({
+        title: t('search_posts', 'Search posts to reply'),
+        withCloseButton: true,
+        classNames: {
+          modal: 'w-[100%] max-w-[720px] text-textColor',
+        },
+        children: (
+          <SearchPostsModal
+            integrationId={integration.id}
+            onReply={replyToPost(integration)}
+          />
+        ),
+      });
+    },
+    [integrations, t]
+  );
+
   const changeBotPicture = useCallback(() => {
     const findIntegration = integrations.find(
       (integration) => integration.id === id
@@ -459,6 +532,32 @@ export const Menu: FC<{
               </div>
               <div className="text-[14px]">
                 {t('create_new_post', 'Create a new post')}
+              </div>
+            </div>
+          )}
+          {canDisable && findIntegration?.searchPosts && (
+            <div
+              className="flex gap-[12px] items-center py-[8px] px-[10px]"
+              onClick={searchPosts(findIntegration!)}
+            >
+              <div>
+                <svg
+                  xmlns="http://www.w3.org/2000/svg"
+                  width="18"
+                  height="18"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <circle cx="11" cy="11" r="7" />
+                  <path d="M21 21l-4.3-4.3" />
+                </svg>
+              </div>
+              <div className="text-[14px]">
+                {t('search_posts', 'Search posts to reply')}
               </div>
             </div>
           )}

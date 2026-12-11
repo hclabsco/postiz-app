@@ -24,6 +24,7 @@ import { IntegrationTimeDto } from '@gitroom/nestjs-libraries/dtos/integrations/
 import { IntegrationNameDto } from '@gitroom/nestjs-libraries/dtos/integrations/integration.name.dto';
 import { CustomerNameDto } from '@gitroom/nestjs-libraries/dtos/integrations/customer.name.dto';
 import { PlugDto } from '@gitroom/nestjs-libraries/dtos/plugs/plug.dto';
+import { SearchPostsDto } from '@gitroom/nestjs-libraries/dtos/integrations/search.posts.dto';
 import {
   Disconnect,
   RefreshToken,
@@ -150,6 +151,7 @@ export class IntegrationsController {
             time: JSON.parse(p.postingTimes),
             changeProfilePicture: !!findIntegration?.changeProfilePicture,
             changeNickName: !!findIntegration?.changeNickname,
+            searchPosts: !!findIntegration?.searchPosts,
             analyticsDays: findIntegration?.analyticsDays?.() || [],
             customer: p.customer,
             additionalSettings: p.additionalSettings || '[]',
@@ -306,6 +308,20 @@ export class IntegrationsController {
     @Body() body: IntegrationTimeDto
   ) {
     return this._integrationService.setTimes(org.id, id, body);
+  }
+
+  // Public Threads posts to reply under, read live and never stored
+  @Get('/:id/threads/search')
+  searchThreadsPosts(
+    @GetOrgFromRequest() org: Organization,
+    @Param('id') id: string,
+    @Query() query: SearchPostsDto
+  ) {
+    return this._integrationService.searchPosts(org.id, id, {
+      q: query.q,
+      mode: query.mode || 'KEYWORD',
+      type: query.type || 'TOP',
+    });
   }
 
   @Post('/mentions')
