@@ -359,7 +359,8 @@ export class ThreadsProvider extends SocialAbstract implements SocialProvider {
     message: string,
     replyToId?: string,
     quoteId?: string,
-    madeWithAi = false
+    madeWithAi = false,
+    gifId?: string
   ): Promise<string> {
     const form = new FormData();
     form.append('media_type', 'TEXT');
@@ -376,6 +377,14 @@ export class ThreadsProvider extends SocialAbstract implements SocialProvider {
 
     if (quoteId) {
       form.append('quote_post_id', quoteId);
+    }
+
+    // GIPHY is the only provider Threads accepts, and only on text posts.
+    if (gifId) {
+      form.append(
+        'gif_attachment',
+        JSON.stringify({ gif_id: gifId, provider: 'GIPHY' })
+      );
     }
 
     const { id: contentId, ...all } = await (
@@ -533,6 +542,7 @@ export class ThreadsProvider extends SocialAbstract implements SocialProvider {
       made_with_ai?: boolean;
       reply_to_id?: string;
       reply_to_permalink?: string;
+      gif_id?: string;
     }>[],
     integration: Integration
   ): Promise<PostResponse[]> {
@@ -542,6 +552,15 @@ export class ThreadsProvider extends SocialAbstract implements SocialProvider {
 
     const [firstPost] = postDetails;
     const madeWithAi = this.assetBoolean(firstPost.settings?.made_with_ai);
+    const gifId = firstPost.settings?.gif_id;
+    if (gifId && firstPost.media?.length) {
+      throw new BadBody(
+        this.identifier,
+        '{}',
+        '{}',
+        'gif_id works only on a text post: Threads attaches a GIF to no image, video or carousel'
+      );
+    }
     const replyToId = await this.replyTarget(accessToken, firstPost.settings);
 
     // Carousels: only create the child containers here, the carousel container
@@ -587,7 +606,8 @@ export class ThreadsProvider extends SocialAbstract implements SocialProvider {
             firstPost.message,
             replyToId,
             undefined,
-            madeWithAi
+            madeWithAi,
+            gifId
           )
         : await this.createSingleMediaContent(
             userId,
