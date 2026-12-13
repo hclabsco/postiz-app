@@ -26,4 +26,13 @@ export class ThreadsDto {
       'Link of the post reply_to_id names (https://www.threads.com/@user/post/CODE). The post is read back by ID and refused when its permalink is another post.',
   })
   reply_to_permalink?: string;
+
+  @IsOptional()
+  @IsString()
+  @Matches(/^[A-Za-z0-9]+$/)
+  @JSONSchema({
+    description:
+      'GIPHY GIF id to attach (the id field of the GIPHY API, also the last part of a giphy.com/gifs link). Text posts and replies only: refused with media.',
+  })
+  gif_id?: string;
 }
