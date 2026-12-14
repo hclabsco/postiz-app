@@ -23,6 +23,25 @@ import { hasExtension } from '@gitroom/helpers/utils/has.extension';
 import { ThreadsDto } from '@gitroom/nestjs-libraries/dtos/posts/providers-settings/threads.dto';
 import { Rules } from '@gitroom/nestjs-libraries/chat/rules.description.decorator';
 
+// Waits before each new threads_publish attempt after a temporary Meta error.
+// The workflow polls checkPostStatus every 20 s for about 30 minutes, so the
+// 17 minutes here leave room for the media processing checks.
+const PUBLISH_RETRY_DELAYS = [2 * 60_000, 5 * 60_000, 10 * 60_000];
+
+// Meta error codes 1 (API Unknown) and 2 (API Service) mean "temporary issue
+// due to downtime, wait and retry"; is_transient marks the same case.
+// https://developers.facebook.com/docs/graph-api/guides/error-handling/
+const isTemporaryMetaError = (err: BadBody) => {
+  try {
+    const { error } = JSON.parse((err.details?.[0] as any)?.json || '{}');
+    return (
+      error?.code === 1 || error?.code === 2 || error?.is_transient === true
+    );
+  } catch (e) {
+    return false;
+  }
+};
+
 @Rules(
   'If the content of the post (text, pictures or video) was made with AI, ask the user if they want to mark it as AI, and set made_with_ai to true only when they say yes.'
 )
@@ -639,6 +658,8 @@ export class ThreadsProvider extends SocialAbstract implements SocialProvider {
       message?: string;
       madeWithAi?: boolean;
       replyToId?: string;
+      publishRetries?: number;
+      retryAt?: number;
     },
     integration: Integration
   ): Promise<PendingCheckResponse> {
@@ -653,6 +674,12 @@ export class ThreadsProvider extends SocialAbstract implements SocialProvider {
 
       // all children processed, finalizePost creates the carousel container
       return { status: 'ready', pendingData };
+    }
+
+    // threads_publish failed with a temporary Meta error: wait out the delay
+    // without calling Threads, the container stays publishable for 24 hours
+    if (pendingData.retryAt && Date.now() < pendingData.retryAt) {
+      return { status: 'pending', pendingData };
     }
 
     const status = await this.checkContainerStatus(
@@ -686,6 +713,8 @@ export class ThreadsProvider extends SocialAbstract implements SocialProvider {
       message?: string;
       madeWithAi?: boolean;
       replyToId?: string;
+      publishRetries?: number;
+      retryAt?: number;
     },
     integration: Integration
   ): Promise<PendingCheckResponse> {
@@ -717,14 +746,55 @@ export class ThreadsProvider extends SocialAbstract implements SocialProvider {
       };
     }
 
-    const { id: threadId } = await (
-      await this.fetch(
-        `https://graph.threads.net/v1.0/${integration.internalId}/threads_publish?creation_id=${pendingData.containerId}&access_token=${accessToken}`,
-        {
-          method: 'POST',
-        }
-      )
-    ).json();
+    let threadId: string;
+    try {
+      ({ id: threadId } = await (
+        await this.fetch(
+          `https://graph.threads.net/v1.0/${integration.internalId}/threads_publish?creation_id=${pendingData.containerId}&access_token=${accessToken}`,
+          {
+            method: 'POST',
+          }
+        )
+      ).json());
+    } catch (err) {
+      if (!(err instanceof BadBody) || !isTemporaryMetaError(err)) {
+        throw err;
+      }
+
+      const retries = pendingData.publishRetries || 0;
+      if (retries >= PUBLISH_RETRY_DELAYS.length) {
+        throw new BadBody(
+          this.identifier,
+          (err.details?.[0] as any)?.json || '{}',
+          '{}',
+          `Threads kept answering with a temporary error after ${
+            retries + 1
+          } publish attempts, please try again later`
+        );
+      }
+
+      // checkPostStatus reads the container before the next attempt: an
+      // attempt that did publish leaves it PUBLISHED and is never repeated
+      console.log(
+        `threads: temporary error on threads_publish for container ${
+          pendingData.containerId
+        }, retry ${retries + 1} in ${PUBLISH_RETRY_DELAYS[retries] / 60_000} min`
+      );
+      return {
+        status: 'pending',
+        pendingData: {
+          ...pendingData,
+          publishRetries: retries + 1,
+          retryAt: Date.now() + PUBLISH_RETRY_DELAYS[retries],
+        },
+      };
+    }
+
+    if (pendingData.publishRetries) {
+      console.log(
+        `threads: container ${pendingData.containerId} published after ${pendingData.publishRetries} retries`
+      );
+    }
 
     return {
       status: 'completed',
